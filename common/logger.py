@@ -7,10 +7,10 @@ import shutil
 
 
 class MyLogger(logging.Logger):
-    """
-    Klasa implementująca możliwość śledzenia wykonywanego kodu i jego analizę. Metody .debug(), .info(),
-    .warning(), .error(), .critical() pozwalają na zarządzanie typami loggów, które nas interesują.
-    Metodzie .custom_log() poświęcony jest oddzielny opis.
+    """Custom logger class for code execution tracking and analysis.
+    
+    Provides methods for managing different log levels: debug(), info(), warning(), error(),
+    and critical().
     """
     def debug(self, message):
 
@@ -38,12 +38,13 @@ class MyLogger(logging.Logger):
             self.custom_log(message)
 
     def custom_log(self, message_from_method):
-        """
-        Metoda zaimplementowana w celu wydruku pożądanej informacji w logu oraz zapisaniu ich
-        w pliku tekstowym jeśli egzekutor kodu tego oczekuje.
-
-        :param message: Parametr w którym określona jest wiadomość do przekazania przez logger
-        :return: Nothing
+        """Log a message to console and optionally to a file.
+        
+        Prints the message with timestamp and log level to console and writes to a text file
+        if file logging is enabled. Automatically archives existing log files.
+        
+        Args:
+            message_from_method (str): The message to log.
         """
 
         message = (datetime.now().strftime("%Y-%m-%d %H:%M:%S") + self.logger_const + " " +
@@ -75,12 +76,15 @@ class MyLogger(logging.Logger):
 
 
 def logger(name, level, log_to_file=True):
-    """
-    Funkcja umożliwiająca raportowaniu elementów wykonanego kodu
-    :param name: Nazwa zadania drukowana z loggera
-    :param level: Poziom, z którego logi chcemy otrzymywać. Dostępne: DEBUG, INFO, WARNING, ERROR, CRITICAL
-    :param log_to_file: True albo False, czy zapisujemy plik .txt z logiem
-    :return: Obiekt MyLogger dziedziczący po logging.Logger
+    """Create and configure a custom logger instance.
+    
+    Args:
+        name (str): Task name to be printed with logger output.
+        level (str): Log level filter. Available levels: DEBUG, INFO, WARNING, ERROR, CRITICAL.
+        log_to_file (bool): Whether to write logs to a text file. Defaults to True.
+        
+    Returns:
+        MyLogger: Custom logger instance inheriting from logging.Logger.
     """
 
     level = level.upper()

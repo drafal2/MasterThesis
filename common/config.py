@@ -1,9 +1,10 @@
 
 import pandas as pd
+from my_functions import get_env_path
 
-env_path = 'C:\OneDrive\Pulpit\MasterThesis'
+env_path = get_env_path()
 
-# Przestrzeń hiperparametrów do sprawdzenia
+# Hyperparameters to check
 learning_rate_list = [0.01, 0.05, 0.1, 1]
 max_depth_list = [4, 7, 10]
 min_child_weight_list = [1, 3, 5]
@@ -13,14 +14,14 @@ colsample_bytree_list = [0.5, 0.8]
 reg_alpha_list = [0.1, 0.5, 1, 10]
 reg_lambda_list = [0.1, 0.5, 1, 10]
 
-# Słownik tłumaczący okres na liczbę miesięcy
+# Dictionary for months string representation into numbers
 interval_dict = {'1M': 1,
                  '2M': 2,
                  '3M': 3,
                  '6M': 6,
                  '12M': 12}
 
-# Słownik tłumaczący nazwy plików na atrybuty dla wyników strategii
+# Dictionary that assigns file names to attributes for strategy results
 final_dir = {'df_final_3_1996_2.csv': 'strategy_3_exp_2_reg',
              'df_final_3_2013_2.csv': 'strategy_3_mov_2_reg',
              'df_final_6_1996_2.csv': 'strategy_6_exp_2_reg',
@@ -38,7 +39,7 @@ final_dir = {'df_final_3_1996_2.csv': 'strategy_3_exp_2_reg',
              'ml_df_final_12_2013_3_reg.csv': 'ml_strategy_12_mov_3_reg'
              }
 
-# Słownik tłumaczący nazwy plików z prognozami na atrybuty z prognozami
+# Dictionary that assigns file names with forecasts to attributes
 arima_garch_models_dir = {'250_arima.csv': 'arima_250',
                           '250_eGARCH_ged.csv': 'eGARCH_ged_250',
                           '250_eGARCH_sstd.csv': 'eGARCH_sstd_250',
@@ -77,7 +78,7 @@ arima_garch_models_dir = {'250_arima.csv': 'arima_250',
                           '1500_sGARCH_jsu.csv': 'sGARCH_jsu_1500'
                           }
 
-# Słowniki z datami granicznymi okresów testowych, walidacyjnych i treningowych dla strategii ML
+# Dictionary with marginal dates for test, validation and train samples for ML
 ml_dates_1M = {'train_period_beg_first': pd.to_datetime('1996-01-01'),
                'train_period_end_first': pd.to_datetime('2002-12-31'),
                'valid_period_beg_first': pd.to_datetime('2003-01-01'),
@@ -150,7 +151,7 @@ ml_schedules_generation_dates = {'1M': ml_dates_1M,
                                  '6M': ml_dates_6M,
                                  '12M': ml_dates_12M}
 
-# Słowniki z datami granicznymi okresów testowych, walidacyjnych i treningowych dla strategii bez ML
+# Dictionary with marginal dates for test and train samples for strategies without ML
 dates_1M = {'train_period_beg_first': pd.to_datetime('1996-01-01'),
             'train_period_end_first': pd.to_datetime('2005-12-31'),
             'test_period_beg_first': pd.to_datetime('2006-01-01'),
