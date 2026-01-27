@@ -2,22 +2,30 @@
 import pandas as pd
 import os
 
-def get_env_path():
+def get_env_path() -> str:
+    """Get the MasterThesis project root directory.
+    
+    Returns:
+        Absolute path to the MasterThesis directory.
+    """
     current_dir = os.getcwd()
     phrase = "MasterThesis"
     target_path = current_dir.split(phrase)[0] + phrase
     os.chdir(target_path)
     return os.getcwd()
 
-def load_arima_garch_predictions(file_path, logger):
+def load_arima_garch_predictions(
+    file_path: str, 
+    logger
+) -> pd.DataFrame:
     """Load ARIMA and ARIMA-GARCH model predictions from a CSV file.
     
     Args:
-        file_path (str): Path to the CSV file to load.
+        file_path: Path to the CSV file to load.
         logger: Logger instance for logging execution details.
         
     Returns:
-        pd.DataFrame: DataFrame containing predictions with Date as index.
+        DataFrame containing predictions with Date as index.
     """
 
     dtype_mapping = {'Predictions': float}

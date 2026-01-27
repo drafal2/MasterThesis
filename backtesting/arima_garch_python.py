@@ -13,6 +13,8 @@ import warnings
 from statsmodels.tools.sm_exceptions import ConvergenceWarning
 import yfinance as yf
 import xgboost
+from typing import Optional, List, Dict, Tuple, Any
+from dataclasses import dataclass
 
 
 dir_dict = arima_garch_models_dir
@@ -24,7 +26,13 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
     Inherits from OutputAnalyzer and loads CSV files with predictions prepared in R.
     Provides methods for signal generation, regime identification, and strategy optimization.
     """
-    def __init__(self, cost, start_capital, start_dte, end_dte, files=None, log_level='INFO', log_to_file=True):
+    def __init__(self, cost: float, 
+                 start_capital: float, 
+                 start_dte: List[pd.Timestamp], 
+                 end_dte: List[pd.Timestamp], 
+                 files: Optional[List[str]] = None, 
+                 log_level: str = 'INFO', 
+                 log_to_file: bool = True):
         """Initialize the ArimaGarchAnalyzer with prediction data.
         
         Args:
@@ -45,6 +53,7 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         self.class_logger.debug('Zainicjowano klasę')
 
         self.list_of_files = None
+        self._model_input_data = None
 
         if files is None:
             self.read_output_from_R()
@@ -55,7 +64,8 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
 
         self.regimes_df = pd.DataFrame(data={'Regime': [np.nan]}, index=self.buy_and_hold_df.index)
 
-    def read_output_from_R(self, files=None):
+    def read_output_from_R(self, 
+                           files: Optional[List[str]] = None) -> None:
         """Load ARIMA and ARIMA-GARCH prediction CSV files.
         
         Args:
@@ -101,7 +111,9 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         self.list_of_files = list_of_files
         self.class_logger.info('Wczytanie outputów z R zakończone sukcesem')
 
-    def predictions_to_signals(self, objs=None, add_to_list=True):
+    def predictions_to_signals(self, 
+                               objs: Optional[List[str]] = None, 
+                               add_to_list: bool = True) -> None:
         """Generate trading signals based on return predictions.
         
         Creates signals (1, -1, or 0) from predicted returns, considering transaction costs.
@@ -123,16 +135,10 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             df = getattr(self, o)
             df['Signal'] = df['Predictions'].apply(lambda x: 1 if x > self.cost else (-1 if x < -self.cost else 0))
 
-            # Jeżeli koszt wyższy o prognozowanych zysków, nie zmieniaj pozycji
-            while True:
-                ind = df['Signal'] == 0
-                sum_0 = sum(ind)
-                if sum_0 == 0:
-                    break
-                prev = df['Signal'].shift(1)
-                df.loc[ind, 'Signal'] = prev.loc[ind]
+            # Jeżeli koszt jest wyższy niż prognoza, nie zmieniaj pozycji
+            df['Signal'] = df['Signal'].replace(0, np.nan).ffill()
 
-            # Zajmij pozycję w pierwszym dniu niezależnie od kosztu
+            # Zajmij pozycję niezależnie od kosztu w pierwszym dniu
             if df.loc[df.index[0], 'Signal'] not in (1, -1):
                 df.loc[df.index[0], 'Signal'] = 1 if df.loc[df.index[1], 'Predictions'] >= 0 else -1
 
@@ -144,7 +150,11 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
 
         self.class_logger.debug('Utworzono sygnały transakcyjne na bazie prognoz ze wskazanych modeli')
 
-    def identify_regimes(self, start_date, end_date, n_regimes=3, primary=True):
+    def identify_regimes(self, 
+                         start_date: pd.Timestamp, 
+                         end_date: pd.Timestamp, 
+                         n_regimes: int = 3, 
+                         primary: bool = True) -> Optional[pd.DataFrame]:
         """Identify volatility regimes using Markov regime-switching model.
         
         Args:
@@ -217,12 +227,14 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
 
             for r in regimes:
                 df = regimes_window.loc[regimes_window.Regime == r]
-                new_key = 'regime_' + str(r)
+                new_key = f'regime_{str(r)}'
                 self.regimes_dict[new_key] = df.index
         else:
             return regimes_window
 
-    def find_best_model_for_regime(self, criterion, n_regimes):
+    def find_best_model_for_regime(self, 
+                                   criterion: str, 
+                                   n_regimes: int) -> None:
         """Find the best forecasting model for each identified regime.
         
         Args:
@@ -266,8 +278,11 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         self.criterion_best = criterion_best
         self.model_best = model_best
 
-
-    def optimise_strategy(self, schedules, interval, moving=True, n_regimes=3):
+    def optimise_strategy(self, 
+                          schedules: Dict[str, pd.Timestamp], 
+                          interval: str, 
+                          moving: bool = True, 
+                          n_regimes: int = 3) -> None:
         """Backtest strategy with naively forecasted volatility regimes.
         
         Regimes are forecasted naively - the regime in the next period equals the current regime.
@@ -361,19 +376,58 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                 self.regime_predictions_df.loc[idx, 'Predictions'] = predictions_model.loc[self.regime_predictions_df.index, 
                                                                                            'Predictions']
 
-            try:
-                df = getattr(self, 'df_final')
-                df = pd.concat([df, self.regime_predictions_df['Predictions']])
-                self.df_final = df
-                self.class_logger.info('Dołączono nowe prognozy do atrybutu self.df_final')
-            except AttributeError:
-                self.df_final = self.regime_predictions_df['Predictions']
-                self.class_logger.info('Utworzono atrybut self.df_final')
-
+            all_predictions.append(self.regime_predictions_df['Predictions'])
+            self.class_logger.info('Dołączono nowe prognozy do listy')
+        
+        # Concatenate all predictions at once instead of iteratively
+        if all_predictions:
+            self.df_final = pd.concat(all_predictions)
             self.class_logger.info(f'W atrybucie self.df_final znajdują się prognozy stopy zwrotu z '
                                    f'okresu {self.df_final.index[0]}-{self.df_final.index[-1]}')
+    def _prepare_market_data(self) -> pd.DataFrame:
+        """Download and prepare market data once, then cache it.
+        
+        Returns:
+            DataFrame with features: log_return_1, high_low_diff, volume, vix_close
+        """
+        if self._model_input_data is not None:
+            return self._model_input_data
+        
+        self.class_logger.info('Pobieram dane z Yahoo Finance dla S&P500 i VIX')
+        
+        vix_data = yf.Ticker('^VIX').history(start='1996-01-01', end='2023-12-31')['Close']
+        vix_data.index = vix_data.index.tz_localize(None)
+        
+        sp500_data = yf.Ticker('^GSPC').history(start='1990-01-01', end='2023-12-31')[['High', 'Low', 'Close', 'Volume']]
+        sp500_data.index = sp500_data.index.tz_localize(None)
+        
+        # Przygotuj zmienne
+        sp500_data['high_low_diff'] = np.abs(sp500_data['High'] - sp500_data['Low'])
+        sp500_data['close_t-1'] = sp500_data['Close'].shift(1)
+        sp500_data['log_return_1'] = np.log(sp500_data['Close'] / sp500_data['close_t-1'])
+        sp500_data.index = pd.to_datetime(sp500_data.index)
+        sp500_data.index = sp500_data.index.tz_localize(None)
+        
+        # Filtruj do odpowiednich dat
+        idx = sp500_data.index >= pd.to_datetime('1996-01-01')
+        sp500_data = sp500_data.loc[idx, :]
+        
+        # Połącz z VIX
+        features_cols = ['log_return_1', 'high_low_diff', 'volume', 'vix_close']
+        market_data = (sp500_data.merge(vix_data, how='left', left_index=True, right_index=True)
+                       .rename(columns={'Close_y': 'vix_close', 'Volume': 'volume'}))[features_cols]
+        
+        # Zapisz w atrybucie
+        self._model_input_data = market_data
+        self.class_logger.info(f'Dane pobrane i zapisane jako atrybut: {len(market_data)} wierszy')
+        
+        return market_data
 
-    def optimise_xgboost(self, schedules, interval, moving=True, n_regimes=3):
+    def optimise_xgboost(self, 
+                         schedules: Dict[str, pd.Timestamp], 
+                         interval: str, 
+                         moving: bool = True, 
+                         n_regimes: int = 3) -> None:
         """Backtest strategy with regimes forecasted using XGBoost model.
         
         Performs hyperparameter tuning of XGBoost for regime classification across multiple
@@ -386,6 +440,8 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                 expands. Defaults to True.
             n_regimes (int): Number of assumed volatility regimes. Defaults to 3.
         """
+
+        sp500_data = self._prepare_market_data()
 
         # Utwórz harmonogramy okresów treningowych, walidacyjnych i testowych
         train_period_beg_first = schedules.get('train_period_beg_first')
@@ -428,6 +484,10 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         cnt_overall = 0
 
         # Backtesting strategii
+        all_predictions = []
+        all_regime_summaries = []
+        all_ml_summaries = []
+        
         for train_start, train_end, test_start, test_end, valid_start, valid_end in zip(train_period_start, train_period_end, test_period_start, test_period_end, valid_period_start, valid_period_end):
 
             self.regime_predictions_df = pd.DataFrame({'Regime': np.nan, 'Best_model': np.nan, 'Predictions': np.nan},
@@ -444,12 +504,7 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                                            'regime': self.model_best.keys(),
                                            'model': self.model_best.values()})
 
-            try:
-                df = getattr(self, 'df_regimes_summary')
-                df = pd.concat([df, best_models_df])
-                self.df_regimes_summary = df
-            except AttributeError:
-                self.df_regimes_summary = best_models_df
+            all_regime_summaries.append(best_models_df)
 
 
             self.class_logger.info(f'Okres optymalizacji modelu Markova: {train_start} - {valid_end}, najlepsze modele per '
@@ -459,25 +514,12 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             regime_prediction = pd.DataFrame({'Prediction': np.nan}, index=dates_to_predict)
 
             # Pobierz i przygotuj dane wejściowe do XGBoosta
-            vix_data = yf.Ticker('^VIX').history(start='1996-01-01', end='2023-12-31')['Close']
-            vix_data.index = vix_data.index.tz_localize(None)
-            sp500_data = yf.Ticker('^GSPC').history(start='1990-01-01', end='2023-12-31')[['High', 'Low', 'Close', 'Volume']]
-            sp500_data.index = sp500_data.index.tz_localize(None)
-
-            sp500_data['high_low_diff'] = np.abs(sp500_data['High'] - sp500_data['Low'])
-            sp500_data['close_t-1'] = sp500_data.Close.shift(1)
-            sp500_data['log_return_1'] = np.log(sp500_data['Close'] / sp500_data['close_t-1'])
-            sp500_data.index = pd.to_datetime(sp500_data.index)
-            sp500_data.index = sp500_data.index.tz_localize(None)
 
             idx = sp500_data.index >= pd.to_datetime('1996-01-01')
             sp500_data = sp500_data.loc[idx, :]
 
             features_cols = ['log_return_1', 'high_low_diff', 'volume', 'vix_close']
             target_col = ['regime']
-
-            sp500_data = (sp500_data.merge(vix_data, how='left', left_index=True, right_index=True)
-                          .rename(columns={'Close_y': 'vix_close', 'Volume': 'volume'}))[features_cols]
 
             # Znajdź dane w danym okresie treningowym
             idx_train = (sp500_data.index >= train_start) & (sp500_data.index <= train_end)
@@ -526,6 +568,7 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             # Znajdź najlepszy model XGBoost
             best_metric = -999
             cnt_period = 0
+            period_ml_summaries = []
 
             for lr in learning_rate_list:
                 for depth in max_depth_list:
@@ -563,12 +606,7 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                                                                       'best_iteration': [best_iteration],
                                                                       'auc': [best_score]})
 
-                                            try:
-                                                df = getattr(self, 'df_summary')
-                                                df = pd.concat([df, df_values])
-                                                self.df_summary = df
-                                            except AttributeError:
-                                                self.df_summary = df_values
+                                            period_ml_summaries.append(df_values)
 
 
                                             if best_metric < best_score:
@@ -606,14 +644,9 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                 self.regime_predictions_df.loc[idx, 'Predictions'] = predictions_model.loc[self.regime_predictions_df.index,
                                                                                            'Predictions']
 
-            try:
-                df = getattr(self, 'df_final')
-                df = pd.concat([df, self.regime_predictions_df['Predictions']])
-                self.df_final = df
-                self.class_logger.info('Dołączono nowe prognozy do atrybutu self.df_final')
-            except AttributeError:
-                self.df_final = self.regime_predictions_df['Predictions']
-                self.class_logger.info('Utworzono atrybut self.df_final')
+            all_predictions.append(self.regime_predictions_df['Predictions'])
+            all_ml_summaries.extend(period_ml_summaries)
+            self.class_logger.info('Dołączono nowe prognozy do listy')
 
             # Zapisz wyniki cząstkowe
             _name = 'ml_df_final_' + str(interval) + '_' + str(n_regimes) + '_' + str(2013 if moving else 1996) + '_training'
@@ -629,31 +662,31 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                                    f'{self.df_final.index[0]}-{self.df_final.index[-1]}')
 
 
-def assign_params(booster='gbtree',
-                  verbosity=1,
-                  validate_parameters=False,
-                  n_estimators=1000,  # general parameters
-                  learning_rate=0.01,  # [0, 1]
-                  gamma=0,  # [0, inf),
-                  max_depth=5,  # [0, inf)
-                  min_child_weight=1,  # [0, inf)
-                  max_delta_step=0,  # [0, inf)
-                  subsample=0.8,  # [0, 1]
-                  colsample_bytree=0.8,  # [0, 1]
-                  colsample_bylevel=1,  # [0, 1]
-                  colsample_bynode=1,  # [0, 1]
-                  reg_lambda=1,  # [0, inf)
-                  reg_alpha=1,  # [0, inf)
-                  tree_method='exact',  # ['auto', 'exact', 'approx', 'hist']
-                  grow_policy='depthwise',
-                  max_leaves=0,
-                  max_bin=256,
-                  num_parallel_tree=1,  # booster parameters
-                  objective='multi:softmax',
-                  num_class=3,
-                  eval_metric='auc',  # learning task parameters
-                  early_stopping_rounds=50  # early stopping
-                  ):
+def assign_params(booster: str = 'gbtree',
+                  verbosity: int = 1,
+                  validate_parameters: bool = False,
+                  n_estimators: int = 1000,  # general parameters
+                  learning_rate: float = 0.01,  # [0, 1]
+                  gamma: float = 0,  # [0, inf),
+                  max_depth: int = 5,  # [0, inf)
+                  min_child_weight: float = 1,  # [0, inf)
+                  max_delta_step: float = 0,  # [0, inf)
+                  subsample: float = 0.8,  # [0, 1]
+                  colsample_bytree: float = 0.8,  # [0, 1]
+                  colsample_bylevel: float = 1,  # [0, 1]
+                  colsample_bynode: float = 1,  # [0, 1]
+                  reg_lambda: float = 1,  # [0, inf)
+                  reg_alpha: float = 1,  # [0, inf)
+                  tree_method: str = 'exact',  # ['auto', 'exact', 'approx', 'hist']
+                  grow_policy: str = 'depthwise',
+                  max_leaves: int = 0,
+                  max_bin: int = 256,
+                  num_parallel_tree: int = 1,  # booster parameters
+                  objective: str = 'multi:softmax',
+                  num_class: int = 3,
+                  eval_metric: str = 'auc',  # learning task parameters
+                  early_stopping_rounds: int = 50  # early stopping
+                  ) -> Dict[str, Any]:
     """Assign parameter values for XGBoost classifier.
     
     Creates a dictionary of XGBoost parameters from individual arguments.
@@ -661,19 +694,11 @@ def assign_params(booster='gbtree',
     Returns:
         dict: Dictionary containing all XGBoost parameters and their values.
     """
-    param_list = ['booster', 'verbosity', 'validate_parameters', 'n_estimators', 'learning_rate', 'gamma', 'max_depth',
-                  'min_child_weight', 'max_delta_step', 'subsample',
-                  'colsample_bytree', 'colsample_bylevel', 'colsample_bynode', 'reg_lambda', 'reg_alpha', 'tree_method',
-                  'grow_policy', 'max_leaves',
-                  'max_bin', 'num_parallel_tree', 'objective', 'num_class', 'eval_metric', 'early_stopping_rounds']
+    # Use locals() dictionary comprehension instead of dangerous eval()
+    return {param: value for param, value in locals().items()}
 
-    params = {}
-    for parameter in param_list:
-        params[parameter] = eval(parameter)
-
-    return params
-
-def fit_model_with_convergence_handling(model, max_iter):
+def fit_model_with_convergence_handling(model: sm.tsa.MarkovRegression, 
+                                        max_iter: int) -> Tuple[bool, Any]:
     """Fit Markov regime-switching model with convergence error handling.
     
     Fits the model and returns convergence status by catching ConvergenceWarnings.
