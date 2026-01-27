@@ -7,23 +7,25 @@ import yfinance as yf
 
 
 class OutputAnalyzer:
-    """
-    Klasa powstała na potrzebę analizy wyników strategii. Przy jej inicjacji powstaje już obiekt benchmarkowy,
-    z którym można porównywać wartości za pomocą serii zaimplementowanych metod. Dziedziczące klasę nowe klasy
-    mają możliwość porówania wyników z benchmarkiem
+    """Analyze strategy backtesting results and compare with benchmark.
+    
+    This class is designed to analyze strategy performance. Upon initialization, a benchmark
+    object (Buy & Hold) is created for comparison using various implemented methods.
     """
 
     def __init__(self, cost, start_capital, start_periods_dates, end_periods_dates, test_periods_start=None,
                  test_periods_end=None, logger_lvl='INFO', logger_to_file=True):
-        """
-        :param cost: Koszt ponoszony przy otwieraniu pozycji (czyli podając 0.02 koszt to 2%)
-        :param start_capital: Kapitał, z którym zaczynamy inwestycje
-        :param start_periods_dates: Lista dat, od których zaczynają się okresy treningowe w backtestingu
-        :param end_periods_dates: Lista dat, na których kończą się okresy treningowe w backtestingu
-        :param test_periods_start: Lista dat, od których zaczynają się okresy testowe w backtestingu
-        :param test_periods_end: Lista dat, na których kończą się okresy testowe w backtestingu
-        :param logger_lvl: Poziom loggera
-        :param logger_to_file: True / False - czy zapisać logi do pliku
+        """Initialize the OutputAnalyzer with backtesting parameters.
+        
+        Args:
+            cost (float): Transaction cost as a decimal (e.g., 0.02 for 2%).
+            start_capital (float): Initial capital for investments.
+            start_periods_dates (list): List of dates marking the start of training periods in backtesting.
+            end_periods_dates (list): List of dates marking the end of training periods in backtesting.
+            test_periods_start (list): List of dates marking the start of test periods. Defaults to None.
+            test_periods_end (list): List of dates marking the end of test periods. Defaults to None.
+            logger_lvl (str): Logger level. Defaults to 'INFO'.
+            logger_to_file (bool): Whether to write logs to file. Defaults to True.
         """
 
         self.class_logger = logger(name='OutputAnalyzer', level=logger_lvl, log_to_file=logger_to_file)
@@ -55,9 +57,13 @@ class OutputAnalyzer:
         self.class_logger.info(f'Wczytano dane do atrybutu buy_and_hold_df, koszt transakcyjny: {self.cost * 100}%')
 
     def buy_and_hold(self):
-        """
-        Metoda liczy wynik strategii Buy&Hold oraz jej metryki i dodaje je do DataFrame'u self.strategies_metrics.
-                    Przygotowuje również obiekty pod dalszą analizę w innych metodach
+        """Calculate Buy & Hold strategy results and metrics.
+        
+        Computes the Buy & Hold strategy performance, calculates its metrics, and adds them
+        to the strategies_metrics DataFrame. Prepares objects for further analysis.
+        
+        Returns:
+            pd.DataFrame: DataFrame containing investment values indexed by date.
         """
         try:
             if self.test_schedule_start is None:
@@ -126,11 +132,14 @@ class OutputAnalyzer:
         return result_df.set_index(['Date'], drop=True)
 
     def arc(self, obj='NoObject', df=None):
-        """
-        Metoda liczy metrykę Annualised Return Compounded (ARC)
-        :param obj: Obiekt zawierający kolumnę InvestmentValue pozwalającą na policzenie ARC
-        :param df: Jeżeli nie jest podany argument obj, należy podać pd.DataFrame z kolumną InvestmentValue
-        :return: Wartość metryki Annualised Return Compounded
+        """Calculate Annualized Return Compounded (ARC) metric.
+        
+        Args:
+            obj (str): Attribute containing 'InvestmentValue' column for ARC calculation. Defaults to 'NoObject'.
+            df (pd.DataFrame): DataFrame with 'InvestmentValue' column if obj is not provided. Defaults to None.
+        
+        Returns:
+            float: Annualized Return Compounded metric value.
         """
 
         obj = self.check_correctness_of_data(obj, df)
@@ -140,11 +149,14 @@ class OutputAnalyzer:
         return computed_arc
 
     def asd(self, obj='NoObject', df=None):
-        """
-        Metoda liczy metrykę Annualised Standard Deviation (ASD)
-        :param obj: Obiekt zawierający kolumnę InvestmentValue pozwalającą na policzenie ASD
-        :param df: Jeżeli nie jest podany argument obj, należy podać pd.DataFrame z kolumną InvestmentValue
-        :return: Wartość metryki Annualised Standard Deviation
+        """Calculate Annualized Standard Deviation (ASD) metric.
+        
+        Args:
+            obj (str): Attribute containing 'InvestmentValue' column for ASD calculation. Defaults to 'NoObject'.
+            df (pd.DataFrame): DataFrame with 'InvestmentValue' column if obj is not provided. Defaults to None.
+        
+        Returns:
+            float: Annualized Standard Deviation metric value.
         """
 
         obj = self.check_correctness_of_data(obj, df)
@@ -158,11 +170,14 @@ class OutputAnalyzer:
         return computed_asd
 
     def max_dd(self, obj='NoObject', df=None):
-        """
-        Metoda liczy metrykę Maximum Drawdown (MaxDD)
-        :param obj: Obiekt zawierający kolumnę InvestmentValue pozwalającą na policzenie MaxDD
-        :param df: Jeżeli nie jest podany argument obj, należy podać pd.DataFrame z kolumną InvestmentValue
-        :return: Wartość metryki Maximum Drawdown
+        """Calculate Maximum Drawdown (MaxDD) metric.
+        
+        Args:
+            obj (str): Attribute containing 'InvestmentValue' column for MaxDD calculation. Defaults to 'NoObject'.
+            df (pd.DataFrame): DataFrame with 'InvestmentValue' column if obj is not provided. Defaults to None.
+        
+        Returns:
+            float: Maximum Drawdown metric value.
         """
 
         obj = self.check_correctness_of_data(obj, df)
@@ -180,11 +195,14 @@ class OutputAnalyzer:
         return computed_max_dd
 
     def information_ratio(self, arc, asd):
-        """
-        Metoda liczy metrykę Information Ratio (IR)
-        :param arc: Policzona wcześniej metryka ARC
-        :param asd: Policzona wcześniej metryka ASD
-        :return: Wartość metryki Information Ratio
+        """Calculate Information Ratio (IR) metric.
+        
+        Args:
+            arc (float): Previously calculated ARC metric value.
+            asd (float): Previously calculated ASD metric value.
+        
+        Returns:
+            float: Information Ratio metric value.
         """
 
         computed_ir = arc/asd
@@ -192,12 +210,15 @@ class OutputAnalyzer:
         return computed_ir
 
     def adj_information_ratio(self, arc, asd, max_dd):
-        """
-        Metoda liczy metrykę Adjusted Information Ratio (AdjIR)
-        :param arc: Policzona wcześniej metryka ARC
-        :param asd: Policzona wcześniej metryka ASD
-        :param max_dd: Policzona wcześniej metryka MaxDD
-        :return: Wartość metryki Adjusted Information Ratio
+        """Calculate Adjusted Information Ratio (AdjIR) metric.
+        
+        Args:
+            arc (float): Previously calculated ARC metric value.
+            asd (float): Previously calculated ASD metric value.
+            max_dd (float): Previously calculated MaxDD metric value.
+        
+        Returns:
+            float: Adjusted Information Ratio metric value.
         """
 
         if max_dd == 0:
@@ -208,10 +229,13 @@ class OutputAnalyzer:
         return computed_air
 
     def calculate_investment_value(self, objs):
-        """
-        Metoda liczy metryki oceniające strategię oraz wartość inwestycji, przygotowując pd.DataFrame
-                    z którego będzie rysowany wykres linii equity
-        :param objs: Parametr podający strategie do analizy. Muszą być to atrybuty istniejące w tej klasie
+        """Calculate strategy performance metrics and investment values.
+        
+        Computes performance metrics for specified strategies and prepares a DataFrame
+        for plotting equity curves.
+        
+        Args:
+            objs (list): List of strategy attributes (existing as class attributes) to analyze.
         """
 
         df = self.df_IV.copy()
@@ -292,12 +316,20 @@ class OutputAnalyzer:
                 return strategies_metrics
 
     def check_correctness_of_data(self, obj, df):
-        """
-        Metoda sprawdza czy podany obiekt obj isnieje jako atrybut klasy, jeśli nie to sprawdza w podanym pd.DataFrame
-                znajduje się kolumna 'InvestmentValue'
-        :param obj: Atrybut którego istnienie chcemy sprawdzić
-        :param df: pd.DataFrame do weryfikacji jeśli podany obj nie istnieje
-        :return: Obiekt nadający się do dalszej analizy
+        """Validate and retrieve data object for analysis.
+        
+        Checks if the given object exists as a class attribute. If not, validates the provided
+        DataFrame contains the required 'InvestmentValue' column.
+        
+        Args:
+            obj (str): Attribute name to check for existence.
+            df (pd.DataFrame): DataFrame to validate if obj does not exist.
+        
+        Returns:
+            pd.DataFrame: Object suitable for further analysis.
+        
+        Raises:
+            ValueError: If the object is missing or lacks 'InvestmentValue' column.
         """
         try:
             obj = getattr(self, obj).copy()
@@ -322,9 +354,7 @@ class OutputAnalyzer:
         return obj
 
     def plot_buy_and_hold(self):
-        """
-        Metoda rysuje wykres wartości inwestycji w czasie w przypadku podejścia Buy&Hold
-        """
+        """Plot Buy & Hold strategy investment value over time."""
         df_to_plot = self.buy_and_hold_df.copy()
         df_to_plot.plot()
 
@@ -332,10 +362,11 @@ class OutputAnalyzer:
         plt.show()
 
     def plot_strategies(self, objects, benchmark=True):
-        """
-        Metoda rysuje wykres z testowanymi strategiami
-        :param objects: Lista atrybutów do narysowania
-        :param benchmark: Czy rysować wykres strategii Buy&Hold
+        """Plot tested strategies with optional Buy & Hold benchmark.
+        
+        Args:
+            objects (list): List of strategy attributes to plot.
+            benchmark (bool): Whether to include Buy & Hold strategy on the plot. Defaults to True.
         """
 
         self.class_logger.info(f'Rozpoczynam rysowanie wykresów z atrybutów {objects}')

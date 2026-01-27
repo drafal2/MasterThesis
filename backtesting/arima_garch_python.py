@@ -19,21 +19,24 @@ dir_dict = arima_garch_models_dir
 
 
 class ArimaGarchAnalyzer(OutputAnalyzer):
-    """
-    Klasa służy analizie wyników prognozy z wykorzystaniem modeli ARIMA, ARIMA-GARCH. Klasa dziedziczy atrybuty
-    klasy OutputAnalyzer oraz przy inicjacji wczytuje pliki .csv z przygotowanymi w R prognozami
+    """Analyze ARIMA and ARIMA-GARCH model prediction results.
+    
+    Inherits from OutputAnalyzer and loads CSV files with predictions prepared in R.
+    Provides methods for signal generation, regime identification, and strategy optimization.
     """
     def __init__(self, cost, start_capital, start_dte, end_dte, files=None, log_level='INFO', log_to_file=True):
-        """
-        :param cost: Koszt ponoszony przy otwieraniu pozycji (w %, czyli podając 0.02 koszt to 2%). Jeśli podano
-                    wartość 'default', policzony zostanie domyslny koszt z Kryńska and Ślepaczuk (2023)
-        :param start_capital: Kapitał z którym zaczynamy inwestycje
-        :param start_dte: Data startu prognoz, należy podać w postaci listy
-        :param end_dte: Data końca prognoz, należy podać w postaci listy
-        :param files: Lista plików do wczytania, jeśli argument nie jest podany to wczytywane są wszystkie pliki ze
-                        słownika dir_dict
-        :param log_level: Poziom loggera
-        :param log_to_file: True / False - czy zapisać logi do pliku
+        """Initialize the ArimaGarchAnalyzer with prediction data.
+        
+        Args:
+            cost (float or str): Transaction cost as decimal (e.g., 0.02 for 2%). If 'default', 
+                uses the default cost from Kryńska and Ślepaczuk (2023).
+            start_capital (float): Initial capital for investments.
+            start_dte (list): List of forecast start dates.
+            end_dte (list): List of forecast end dates.
+            files (list, optional): List of files to load. If not provided, all files from 
+                dir_dict are loaded. Defaults to None.
+            log_level (str): Logger level. Defaults to 'INFO'.
+            log_to_file (bool): Whether to write logs to file. Defaults to True.
         """
 
         super().__init__(cost=cost, start_capital=start_capital, start_periods_dates=start_dte, end_periods_dates=end_dte,
@@ -53,10 +56,14 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         self.regimes_df = pd.DataFrame(data={'Regime': [np.NaN]}, index=self.buy_and_hold_df.index)
 
     def read_output_from_R(self, files=None):
-        """
-        Metoda wczytuje pliki .csv z prognozami z modeli ARIMA i ARIMA-GARCH
-        :param files: Lista plików do wczytania. Jeżeli żaden parametr nie jest podany, to wczytywane są wszystkie
-                        pliki ze słownika dir_dict
+        """Load ARIMA and ARIMA-GARCH prediction CSV files.
+        
+        Args:
+            files (list, optional): List of files to load. If not provided, all files from 
+                dir_dict are loaded. Defaults to None.
+        
+        Raises:
+            ValueError: If the specified file path does not exist.
         """
 
         self.class_logger.debug('Rozpoczynam pobieranie danych z prognoz modeli ARIMA-GARCH')
@@ -95,10 +102,16 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         self.class_logger.info('Wczytanie outputów z R zakończone sukcesem')
 
     def predictions_to_signals(self, objs=None, add_to_list=True):
-        """
-        Metoda generuje sygnały transakcyjne na podstawie prognoz stopy zwrotu
-        :param objs: Lista atrybutów z klasy, dla których chcemy wyprodukować sygnały transakcyjne. Jeśli żaden nie
-                        podany to produkowane są sygnały dla wszystkich obiektów wczytanych z plików .csv
+        """Generate trading signals based on return predictions.
+        
+        Creates signals (1, -1, or 0) from predicted returns, considering transaction costs.
+        Fills zero signals with the previous position and ensures the first position is taken.
+        
+        Args:
+            objs (list, optional): List of class attributes to process. If not provided, 
+                signals are generated for all loaded predictions. Defaults to None.
+            add_to_list (bool): Whether to add processed objects to ready_strategies list. 
+                Defaults to True.
         """
 
         if objs is None:
@@ -134,12 +147,20 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         self.class_logger.debug('Utworzono sygnały transakcyjne na bazie prognoz ze wskazanych modeli')
 
     def identify_regimes(self, start_date, end_date, n_regimes=3, primary=True):
-        """
-        Metoda pozwalająca na identyfikacje reżimów w podanych dniach handlowych
-        :param start_date: Data, od której ma być oszacowany model Markova
-        :param end_date: Data, do której ma być oszacowany model Markova
-        :param n_regimes: Liczba założonych możliwych reżimów zmienności
-        :param primary: Czy metoda wykorzystywana jest do przypisania obserwacjom reżimu (True), czy do prognozowania reżimu na kolejny okres (False)
+        """Identify volatility regimes using Markov regime-switching model.
+        
+        Args:
+            start_date (datetime): Start date for regime estimation.
+            end_date (datetime): End date for regime estimation.
+            n_regimes (int): Number of assumed volatility regimes. Defaults to 3.
+            primary (bool): If True, assigns regimes to observations. If False, returns 
+                regimes for forecasting. Defaults to True.
+        
+        Returns:
+            pd.DataFrame: DataFrame with identified regimes (only if primary=False).
+        
+        Raises:
+            ValueError: If the Markov model fails to converge.
         """
 
         regimes_window = self.main_df.dropna().copy()
@@ -202,11 +223,14 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             return regimes_window
 
     def find_best_model_for_regime(self, criterion, n_regimes):  # , train_end=None):
-        """
-        Metoda szukająca najlepszego modelu prognozującego w danym okresie treningowym
-        :param criterion: Kryterium według którego ma być poszukiwany najlepszy model prognozujący
-        :param n_regimes: Założona liczba możliwych reżimów
-        # :param train_end:
+        """Find the best forecasting model for each identified regime.
+        
+        Args:
+            criterion (str): Performance metric to use for model selection (e.g., 'AdjIR').
+            n_regimes (int): Number of regimes that should be identified in the training period.
+        
+        Raises:
+            ValueError: If the number of identified regimes does not match the expected count.
         """
 
         if len(self.regimes_dict.keys()) != n_regimes:
@@ -244,12 +268,16 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
 
 
     def optimise_strategy(self, schedules, interval, moving=True, n_regimes=3):
-        """
-        Metoda, która przeprowadza backtesting strategii, w której reżim zmienności prognozowany jest naiwnie - reżim w następnym okresie jest taki sam jak w obecnym
-        :param schedules: Słownik, w którym skonfigurowano harmonogram okresów treningowych i testowych
-        :param interval: Czas trwania okresu testowego przed aktualizacją parametrów i hiperparametrów modeli
-        :param moving: Czy okres in-sample ma stałą szerokość 10 lat (True), czy rozszerza się (False)
-        :param n_regimes: Liczba założonych możliwych reżimów zmienności
+        """Backtest strategy with naively forecasted volatility regimes.
+        
+        Regimes are forecasted naively - the regime in the next period equals the current regime.
+        
+        Args:
+            schedules (dict): Dictionary with configured training and test period schedules.
+            interval (str): Duration of test period before updating model parameters.
+            moving (bool): If True, training period has fixed 10-year width. If False, 
+                expands. Defaults to True.
+            n_regimes (int): Number of assumed volatility regimes. Defaults to 3.
         """
 
         # Utwórz harmonogramy okresów treningowych i testowych
@@ -341,12 +369,17 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             self.class_logger.info(f'W atrybucie self.df_final znajdują się prognozy stopy zwrotu z okresu {self.df_final.index[0]}-{self.df_final.index[-1]}')
 
     def optimise_xgboost(self, schedules, interval, moving=True, n_regimes=3):
-        """
-        Metoda, która przeprowadza backtesting strategii, w której reżim zmienności prognozowany jest przez model XGBoost
-        :param schedules: Słownik, w którym skonfigurowano harmonogram okresów treningowych i testowych
-        :param interval: Czas trwania okresu testowego przed aktualizacją parametrów i hiperparametrów modeli
-        :param moving: Czy okres in-sample ma stałą szerokość 10 lat (True), czy rozszerza się (False)
-        :param n_regimes: Liczba założonych możliwych reżimów zmienności
+        """Backtest strategy with regimes forecasted using XGBoost model.
+        
+        Performs hyperparameter tuning of XGBoost for regime classification across multiple
+        training and test periods.
+        
+        Args:
+            schedules (dict): Dictionary with configured training, validation, and test period schedules.
+            interval (str): Duration of test period before updating model parameters.
+            moving (bool): If True, training period has fixed 10-year width. If False, 
+                expands. Defaults to True.
+            n_regimes (int): Number of assumed volatility regimes. Defaults to 3.
         """
 
         # Utwórz harmonogramy okresów treningowych, walidacyjnych i testowych
@@ -607,8 +640,12 @@ def assign_params(booster='gbtree',
                   eval_metric='auc',  # learning task parameters
                   early_stopping_rounds=50  # early stopping
                   ):
-    """
-    Funkcja przypisuje wartość do argumentów podawanych do XGBoost
+    """Assign parameter values for XGBoost classifier.
+    
+    Creates a dictionary of XGBoost parameters from individual arguments.
+    
+    Returns:
+        dict: Dictionary containing all XGBoost parameters and their values.
     """
     param_list = ['booster', 'verbosity', 'validate_parameters', 'n_estimators', 'learning_rate', 'gamma', 'max_depth',
                   'min_child_weight', 'max_delta_step', 'subsample',
@@ -623,11 +660,16 @@ def assign_params(booster='gbtree',
     return params
 
 def fit_model_with_convergence_handling(model, max_iter):
-    """
-    Funkcja wykorzystywana do znalezienia modelu Markova, który skonwergował
-    :param model: Model Markova do optymalizacji
-    :param max_iter: Maksymalna liczba iteracji w procesie optymalizacji modelu
-    :return: Czy model skonwergował, Model
+    """Fit Markov regime-switching model with convergence error handling.
+    
+    Fits the model and returns convergence status by catching ConvergenceWarnings.
+    
+    Args:
+        model: Markov regime-switching model to optimize.
+        max_iter (int): Maximum number of iterations for the optimization process.
+    
+    Returns:
+        tuple: (converged: bool, result: Fitted model result).
     """
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter('always', ConvergenceWarning)

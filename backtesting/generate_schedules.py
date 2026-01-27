@@ -5,17 +5,22 @@ from dateutil.relativedelta import relativedelta
 
 
 def generate_schedule(start_date, end_date, interval=12, exchange='NYSE'):
-    """
-    Funkcja generująca harmonogramy do backtestingu. Należy pamiętać, aby podawać start_date i end_date
-            w tej samej konwencji, czyli jeżeli chcemy zwrócić z funkcji początki okresów, to należy podać
-            datę początku miesiąca (start_date.day == 1 & end_date.day == 1),
-            jeżeli końce okresów, to należy podać datę końca miesiąca (start_date.day == 31 & end_date.day == 31)
-    :param start_date: Pierwsza data harmonogramu
-    :param end_date: Ostatnia data harmonogramu
-    :param interval: Długość trwania pojedynczego okresu, np. 3 - pojedynczy okres będzie trwał 3 miesiące
-    :param exchange: Kalendarz giełdy, który ma być brany pod uwagę przy tworzeniu harmonogramu
-    ---
-    :return: Element harmonogramu backtestingu
+    """Generate backtesting schedules based on specified date ranges and intervals.
+    
+    Important: Provide start_date and end_date in the same convention. If returning period 
+    starts, use first day of month (start_date.day == 1 & end_date.day == 1). If returning 
+    period ends, use last day of month (start_date.day == 31 & end_date.day == 31).
+    
+    Args:
+        start_date (datetime): First date of the schedule.
+        end_date (datetime): Last date of the schedule.
+        interval (int): Duration of a single period in months. For example, 3 means each 
+            period lasts 3 months. Defaults to 12.
+        exchange (str): Exchange calendar to consider when creating the schedule. 
+            Defaults to 'NYSE'.
+    
+    Returns:
+        list: List of trading dates from the backtesting schedule.
     """
 
     start_date_original = start_date
