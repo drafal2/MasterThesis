@@ -1,6 +1,6 @@
 
 import pandas as pd
-from my_functions import get_env_path
+from common.my_functions import get_env_path
 
 env_path = get_env_path()
 
