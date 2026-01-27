@@ -1,4 +1,5 @@
 
+from typing import List, Optional, Union, Dict, Tuple
 import pandas as pd
 import numpy as np
 from common.logger import logger
@@ -13,21 +14,34 @@ class OutputAnalyzer:
     object (Buy & Hold) is created for comparison using various implemented methods.
     """
 
-    def __init__(self, cost, start_capital, start_periods_dates, end_periods_dates, test_periods_start=None,
-                 test_periods_end=None, logger_lvl='INFO', logger_to_file=True):
+    def __init__(
+        self,
+        cost: Union[float, str],
+        start_capital: float,
+        start_periods_dates: List[pd.Timestamp],
+        end_periods_dates: List[pd.Timestamp],
+        test_periods_start: Optional[List[pd.Timestamp]] = None,
+        test_periods_end: Optional[List[pd.Timestamp]] = None,
+        logger_lvl: str = 'INFO',
+        logger_to_file: bool = True,
+        market_data: Optional[pd.DataFrame] = None
+    ):
         """Initialize the OutputAnalyzer with backtesting parameters.
         
         Args:
-            cost (float): Transaction cost as a decimal (e.g., 0.02 for 2%).
-            start_capital (float): Initial capital for investments.
-            start_periods_dates (list): List of dates marking the start of training periods in backtesting.
-            end_periods_dates (list): List of dates marking the end of training periods in backtesting.
-            test_periods_start (list): List of dates marking the start of test periods. Defaults to None.
-            test_periods_end (list): List of dates marking the end of test periods. Defaults to None.
-            logger_lvl (str): Logger level. Defaults to 'INFO'.
-            logger_to_file (bool): Whether to write logs to file. Defaults to True.
+            cost: Transaction cost as decimal (e.g., 0.02 for 2%) or 'default'
+            start_capital: Initial capital for investments
+            start_periods_dates: Start dates of training periods in backtesting
+            end_periods_dates: End dates of training periods in backtesting
+            test_periods_start: Start dates of test periods
+            test_periods_end: End dates of test periods
+            logger_lvl: Logger level
+            logger_to_file: Whether to write logs to file
+            market_data: Optional pre-loaded market data to avoid repeated downloads
+        
+        Raises:
+            ValueError: If dates are not provided as lists
         """
-
         self.class_logger = logger(name='OutputAnalyzer', level=logger_lvl, log_to_file=logger_to_file)
         self.strategy_output_df = None
         self.cost = cost
@@ -126,7 +140,7 @@ class OutputAnalyzer:
                               'IR': self.information_ratio(comp_arc, comp_asd),
                               'AdjIR': self.adj_information_ratio(comp_arc, comp_asd, comp_max_dd)}
 
-        df_strategies = df_strategies._append(pd.Series(strategies_metrics, name='Buy&Hold'))
+        df_strategies = pd.concat([df_strategies, pd.DataFrame(strategies_metrics, index=['Buy&Hold'])])
         self.strategies_metrics = df_strategies
 
         return result_df.set_index(['Date'], drop=True)
@@ -308,7 +322,7 @@ class OutputAnalyzer:
                                    f'metryki: {strategies_metrics}')
 
             if obj != 'temp_df':
-                strategies_metrics = self.strategies_metrics._append(pd.Series(strategies_metrics, name=obj))
+                strategies_metrics = pd.concat([self.strategies_metrics, pd.DataFrame(strategies_metrics, index=[obj])])
                 self.strategies_metrics = strategies_metrics
 
             else:

@@ -53,7 +53,7 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             self.read_output_from_R(files=files)
             self.class_logger.info(f'Wczytano pliki {files} do analizy')
 
-        self.regimes_df = pd.DataFrame(data={'Regime': [np.NaN]}, index=self.buy_and_hold_df.index)
+        self.regimes_df = pd.DataFrame(data={'Regime': [np.nan]}, index=self.buy_and_hold_df.index)
 
     def read_output_from_R(self, files=None):
         """Load ARIMA and ARIMA-GARCH prediction CSV files.
@@ -124,19 +124,17 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             df['Signal'] = df['Predictions'].apply(lambda x: 1 if x > self.cost else (-1 if x < -self.cost else 0))
 
             # Jeżeli koszt wyższy o prognozowanych zysków, nie zmieniaj pozycji
-            ind = df['Signal'] == 0
-            sum_0 = sum(ind)
-
-            if sum_0 > 0:
-                while sum_0 > 0:
-                    prev = df['Signal'].shift(1)
-                    df['Signal'].loc[ind] = prev.loc[ind]
-                    ind = df['Signal'] == 0
-                    sum_0 = sum(ind)
+            while True:
+                ind = df['Signal'] == 0
+                sum_0 = sum(ind)
+                if sum_0 == 0:
+                    break
+                prev = df['Signal'].shift(1)
+                df.loc[ind, 'Signal'] = prev.loc[ind]
 
             # Zajmij pozycję w pierwszym dniu niezależnie od kosztu
-            if df['Signal'].iloc[0] not in (1, -1):
-                df['Signal'].iloc[0] = 1 if df['Predictions'].iloc[1] >= 0 else -1
+            if df.loc[df.index[0], 'Signal'] not in (1, -1):
+                df.loc[df.index[0], 'Signal'] = 1 if df.loc[df.index[1], 'Predictions'] >= 0 else -1
 
             self.__setattr__(o, df)
             if add_to_list:
@@ -183,15 +181,17 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         while not converged and max_iter <= max_iter_limit:
             converged, res_kns = fit_model_with_convergence_handling(model, max_iter)
             if not converged:
-                self.class_logger.warning(f"Konwergencja nie osiągnięta przy {max_iter} iteracjach. Zwiększam maksymalną liczbę iteracji o {accrual}.")
+                self.class_logger.warning(f"Konwergencja nie osiągnięta przy {max_iter} iteracjach. Zwiększam maksymalną "
+                                          f"liczbę iteracji o {accrual}.")
                 max_iter += accrual
 
         if converged:
             self.class_logger.debug(f"Model skonwergował przy maksymalnej liczbie iteracji = {max_iter}.")
         else:
-            self.class_logger.error(f"Model nie skonwergował przy maksymalnej liczbie iteracji {max_iter_limit}. Prognoza reżimu to reżim z poprzedniego dnia")
-            raise ValueError(f'Błąd konwergencji algorytmu optymalizacji modelu Markova! Nie udało się skonwergować przy {max_iter} interacjach.'
-                             f'Prognoza reżimu to reżim z poprzedniego dnia')
+            self.class_logger.error(f"Model nie skonwergował przy maksymalnej liczbie iteracji {max_iter_limit}. "
+                                    f"Prognoza reżimu to reżim z poprzedniego dnia")
+            raise ValueError(f'Błąd konwergencji algorytmu optymalizacji modelu Markova! Nie udało się skonwergować '
+                             f'przy {max_iter} interacjach. Prognoza reżimu to reżim z poprzedniego dnia')
 
         # Przypisz reżim, który ma najwyższe prawdopodobieństwo
         params = res_kns.params.loc[[True if 'sigma2' in x else False for x in res_kns.params.index]].reset_index()
@@ -222,7 +222,7 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         else:
             return regimes_window
 
-    def find_best_model_for_regime(self, criterion, n_regimes):  # , train_end=None):
+    def find_best_model_for_regime(self, criterion, n_regimes):
         """Find the best forecasting model for each identified regime.
         
         Args:
@@ -234,7 +234,8 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         """
 
         if len(self.regimes_dict.keys()) != n_regimes:
-            raise ValueError(f'W okresie treningowym nie zidentyfikowano {n_regimes} reżimów, tylko {len(self.regimes_dict.keys())} reżimy.'
+            raise ValueError(f'W okresie treningowym nie zidentyfikowano {n_regimes} reżimów, tylko '
+                             f'{len(self.regimes_dict.keys())} reżimy.'
                              f'Być może wydłużenie okresu treningowego pomoże.')
 
         # Dla każdego reżimu znajdź najlepszy model prognozujący
@@ -242,13 +243,12 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         model_best = {}
         for key, value in self.regimes_dict.items():
             criterion_best[key] = -999
-            # if train_end is not None:
-            #     value = value[value <= train_end]
 
             # Ostrzeżenie gdy model został ustalony na podstawie małej liczby obserwacji
             if len(value) < 10:
                 self.class_logger.warning(
-                    f'Dla {key} zidentyfikowano zaledwie {len(value)} obserwacji. Na tej podstawie zostanie wyznaczony najlepszy model - miej to na uwadzę przy interpretacji')
+                    f'Dla {key} zidentyfikowano zaledwie {len(value)} obserwacji. Na tej podstawie zostanie '
+                    f'wyznaczony najlepszy model - miej to na uwadzę przy interpretacji')
 
             # Sprawdź każdy model prognozujący i wybierz najlepszy w danym reżimie wg podanego kryterium
             for f in self.list_of_files:
@@ -308,9 +308,10 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
 
         # Backtesting strategii
         for train_start, train_end, test_start, test_end in zip(train_period_start, train_period_end, test_period_start, test_period_end):
-            self.regime_predictions_df = pd.DataFrame({'Regime': np.NaN, 'Best_model': np.NaN, 'Predictions': np.NaN},
+            self.regime_predictions_df = pd.DataFrame({'Regime': np.nan, 'Best_model': np.nan, 'Predictions': np.nan},
                                                       index=self.main_df.index[(self.main_df.index >= test_start) & (self.main_df.index <= test_end)])
-            self.class_logger.debug(f'Nastąpi identyfikacja reżimów dla dni z okresu {train_start} - {train_end} w ramach próby treningowej')
+            self.class_logger.debug(f'Nastąpi identyfikacja reżimów dla dni z okresu {train_start} - {train_end} '
+                                    f'w ramach próby treningowej')
 
             # Zidentyfikuj reżimy i znajdź najlepsze modele predykcyjne
             self.identify_regimes(start_date=train_start, end_date=train_end, n_regimes=n_regimes, primary=True)
@@ -320,9 +321,9 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                                    f'reżim: {self.model_best}, wartość ich metryki AdjIR: {self.criterion_best}')
 
             dates_to_predict = self.main_df.index[(self.main_df.index >= test_start) & (self.main_df.index <= test_end)]
-            regime_prediction = pd.DataFrame({'Prediction': np.NaN}, index=dates_to_predict)
+            regime_prediction = pd.DataFrame({'Prediction': np.nan}, index=dates_to_predict)
 
-            regime_prediction.Prediction[0] = self.regimes_df.Regime[-1]
+            regime_prediction.iloc[0, 0] = self.regimes_df['Regime'].iloc[-1]
             cnt = 1
             self.class_logger.info(f'Wykonano {cnt}/{len(regime_prediction.index)} prognoz reżimu dla okresu testowego '
                                    f'{test_start} - {test_end}')
@@ -332,8 +333,9 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             # Dokonaj prognoz reżimów. Naiwna prognoza - reżim w następnym okresie taki sam jak w obecnym
             for date in regime_prediction.index[:-1]:
                 try:
-                    regimes = self.identify_regimes(start_date=train_start, end_date=date, n_regimes=n_regimes, primary=False)
-                    pred.append(regimes.Regime[-1])
+                    regimes = self.identify_regimes(start_date=train_start, end_date=date, n_regimes=n_regimes, 
+                                                    primary=False)
+                    pred.append(regimes['Regime'].iloc[-1])
                 except ValueError:
                     pred.append(pred[-1])
 
@@ -344,18 +346,20 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                             f'{test_start} - {test_end}')
 
             # Przypisz do okresów prognozy
-            regime_prediction.Prediction[1:] = pred
+            regime_prediction.loc[regime_prediction.index[1:], 'Prediction'] = pred
             self.regime_predictions_df['Regime'] = regime_prediction.loc[:, 'Prediction']
             self.regime_predictions_df['Regime'] = 'regime_' + self.regime_predictions_df['Regime'].astype(int).astype(str)
             self.regime_predictions_df['Best_model'] = self.regime_predictions_df['Regime'].map(self.model_best)
 
-            if np.NaN in self.regime_predictions_df['Best_model'] or None in self.regime_predictions_df['Best_model']:
-                raise ValueError(f'Wśród prognoz znajduje się błędna wartość. Znajduję się w okresie testowym {regime_prediction.index[0]} - {regime_prediction.index[-1]}')
+            if np.nan in self.regime_predictions_df['Best_model'] or None in self.regime_predictions_df['Best_model']:
+                raise ValueError(f'Wśród prognoz znajduje się błędna wartość. Znajduję się w okresie '
+                                 f'testowym {regime_prediction.index[0]} - {regime_prediction.index[-1]}')
 
             for regime, model in self.model_best.items():
                 idx = self.regime_predictions_df.Regime == regime
                 predictions_model = getattr(self, model)
-                self.regime_predictions_df.loc[idx, 'Predictions'] = predictions_model.loc[self.regime_predictions_df.index, 'Predictions']
+                self.regime_predictions_df.loc[idx, 'Predictions'] = predictions_model.loc[self.regime_predictions_df.index, 
+                                                                                           'Predictions']
 
             try:
                 df = getattr(self, 'df_final')
@@ -366,7 +370,8 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                 self.df_final = self.regime_predictions_df['Predictions']
                 self.class_logger.info('Utworzono atrybut self.df_final')
 
-            self.class_logger.info(f'W atrybucie self.df_final znajdują się prognozy stopy zwrotu z okresu {self.df_final.index[0]}-{self.df_final.index[-1]}')
+            self.class_logger.info(f'W atrybucie self.df_final znajdują się prognozy stopy zwrotu z '
+                                   f'okresu {self.df_final.index[0]}-{self.df_final.index[-1]}')
 
     def optimise_xgboost(self, schedules, interval, moving=True, n_regimes=3):
         """Backtest strategy with regimes forecasted using XGBoost model.
@@ -425,9 +430,10 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
         # Backtesting strategii
         for train_start, train_end, test_start, test_end, valid_start, valid_end in zip(train_period_start, train_period_end, test_period_start, test_period_end, valid_period_start, valid_period_end):
 
-            self.regime_predictions_df = pd.DataFrame({'Regime': np.NaN, 'Best_model': np.NaN, 'Predictions': np.NaN},
+            self.regime_predictions_df = pd.DataFrame({'Regime': np.nan, 'Best_model': np.nan, 'Predictions': np.nan},
                                                       index=self.main_df.index[(self.main_df.index >= test_start) & (self.main_df.index <= test_end)])
-            self.class_logger.debug(f'Nastąpi identyfikacja reżimów dla dni z okresu {train_start} - {valid_end} w ramach próby treningowej i walidacyjnej')
+            self.class_logger.debug(f'Nastąpi identyfikacja reżimów dla dni z okresu {train_start} - {valid_end} '
+                                    f'w ramach próby treningowej i walidacyjnej')
 
             # Zidentyfikuj reżimy i znajdź najlepsze modele predykcyjne
             self.identify_regimes(start_date=train_start, end_date=valid_end, n_regimes=n_regimes, primary=True)
@@ -450,7 +456,7 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
                                    f'reżim: {self.model_best}, wartość ich metryki AdjIR: {self.criterion_best}')
 
             dates_to_predict = self.main_df.index[(self.main_df.index >= test_start) & (self.main_df.index <= test_end)]
-            regime_prediction = pd.DataFrame({'Prediction': np.NaN}, index=dates_to_predict)
+            regime_prediction = pd.DataFrame({'Prediction': np.nan}, index=dates_to_predict)
 
             # Pobierz i przygotuj dane wejściowe do XGBoosta
             vix_data = yf.Ticker('^VIX').history(start='1996-01-01', end='2023-12-31')['Close']
@@ -496,7 +502,8 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             while not converged and max_iter <= max_iter_limit:
                 converged, res_kns = fit_model_with_convergence_handling(model, max_iter)
                 if not converged:
-                    self.class_logger.warning(f"Konwergencja nie osiągnięta przy {max_iter} iteracjach. Zwiększam maksymalną liczbę iteracji o {accrual}.")
+                    self.class_logger.warning(f"Konwergencja nie osiągnięta przy {max_iter} iteracjach. "
+                                              f"Zwiększam maksymalną liczbę iteracji o {accrual}.")
                     max_iter += accrual
 
             # Przypisz obserwacjom reżim
@@ -514,7 +521,7 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             valid_Y = sp500_data_valid.loc[:, target_col]
             test_X = sp500_data_test.loc[:, features_cols]
 
-            n_classes = int(train_Y.nunique())
+            n_classes = int(train_Y['regime'].nunique())
 
             # Znajdź najlepszy model XGBoost
             best_metric = -999
@@ -566,20 +573,25 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
 
                                             if best_metric < best_score:
                                                 best_metric = best_score
-                                                self.class_logger.info(f'Hyperparameters tuning: nowy najlepszy model o parametrach learning rate: {lr}, '
-                                                                       f'max_depth: {depth}, min_child_weight: {weight}, gamma: {gamma}, subsample: {subsample}, '
-                                                                       f'colsample: {colsample}, reg_alpha: {reg_alpha}, reg_lambda: {reg_lambda}. '
-                                                                       f'Wartość metryki AUC: {best_score}')
+                                                self.class_logger.info(f'Hyperparameters tuning: nowy najlepszy model '
+                                                                       f'o parametrach learning rate: {lr}, '
+                                                                       f'max_depth: {depth}, min_child_weight: {weight}, '
+                                                                       f'gamma: {gamma}, subsample: {subsample}, '
+                                                                       f'colsample: {colsample}, reg_alpha: {reg_alpha}, '
+                                                                       f'reg_lambda: {reg_lambda}. Wartość metryki '
+                                                                       f'AUC: {best_score}')
                                                 best_ml_model = xgb
 
                                             cnt_overall += 1
                                             cnt_period += 1
 
                                             if cnt_period % 200 == 0:
-                                                self.class_logger.info(f'Wykonano {int(cnt_period)}/{int(iters_per_period)} iteracji w danym okresie testowym.')
+                                                self.class_logger.info(f'Wykonano {int(cnt_period)}/{int(iters_per_period)} '
+                                                                       f'iteracji w danym okresie testowym.')
 
                                             if cnt_overall % 500 == 0:
-                                                self.class_logger.info(f'Wykonano {int(cnt_overall)}/{int(all_iterations)} wszystkich iteracji.')
+                                                self.class_logger.info(f'Wykonano {int(cnt_overall)}/{int(all_iterations)} '
+                                                                       f'wszystkich iteracji.')
 
             pred_final = best_ml_model.predict(test_X)
             regime_prediction.Prediction = pred_final
@@ -591,7 +603,8 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             for regime, model in self.model_best.items():
                 idx = self.regime_predictions_df.Regime == regime
                 predictions_model = getattr(self, model)
-                self.regime_predictions_df.loc[idx, 'Predictions'] = predictions_model.loc[self.regime_predictions_df.index, 'Predictions']
+                self.regime_predictions_df.loc[idx, 'Predictions'] = predictions_model.loc[self.regime_predictions_df.index,
+                                                                                           'Predictions']
 
             try:
                 df = getattr(self, 'df_final')
@@ -612,7 +625,8 @@ class ArimaGarchAnalyzer(OutputAnalyzer):
             self.df_regimes_summary.to_csv(env_path + '/backtesting/notebooks/summaries/' + _name_summ + '.csv')
             self.df_summary.to_csv(env_path + '/backtesting/notebooks/summaries/' + _name_ml + '.csv')
 
-            self.class_logger.info(f'W atrybucie self.df_final znajdują się prognozy stopy zwrotu z okresu {self.df_final.index[0]}-{self.df_final.index[-1]}')
+            self.class_logger.info(f'W atrybucie self.df_final znajdują się prognozy stopy zwrotu z okresu '
+                                   f'{self.df_final.index[0]}-{self.df_final.index[-1]}')
 
 
 def assign_params(booster='gbtree',
